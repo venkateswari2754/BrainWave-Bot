@@ -1,0 +1,121 @@
+{
+  "project": {
+    "name": "BrainWave Bot",
+    "description": "AI-powered Telegram Knowledge Assistant with RAG",
+    "version": "1.0.0",
+    "author": "Your Name",
+    "license": "MIT"
+  },
+  "components": {
+    "workflow_engine": {
+      "name": "n8n",
+      "version": ">=1.0.0",
+      "self_hosted": true,
+      "cloud_supported": true
+    },
+    "llm": {
+      "provider": "OpenAI",
+      "model": "gpt-4o",
+      "embedding_model": "text-embedding-3-small",
+      "embedding_dimension": 1536,
+      "temperature": 0.7,
+      "top_k": 5
+    },
+    "vector_db": {
+      "provider": "Pinecone",
+      "index_name": "brainwave-bot",
+      "metric": "cosine",
+      "namespaces": [
+        "studenthandbook",
+        "recipes",
+        "onboarding"
+      ]
+    },
+    "messaging": {
+      "platform": "Telegram",
+      "api": "Telegram Bot API"
+    }
+  },
+  "workflows": {
+    "brainwave-bot": {
+      "file": "src/workflow/brainwave-bot.json",
+      "triggers": ["telegram_message"],
+      "nodes": [
+        "Telegram Trigger",
+        "Namespace Selector",
+        "IF Node",
+        "Pinecone Vector Store",
+        "OpenAI Embeddings",
+        "AI Agent",
+        "Simple Memory",
+        "Telegram Reply"
+      ],
+      "memory_type": "buffer_window",
+      "context_window": 5
+    }
+  },
+  "namespaces": {
+    "studenthandbook": {
+      "description": "Student handbook and academic policies",
+      "sample_queries": [
+        "What is the attendance requirement?",
+        "When does the spring semester start?"
+      ]
+    },
+    "recipes": {
+      "description": "Cooking recipes and food guides",
+      "sample_queries": [
+        "Give me a paneer recipe",
+        "How to make chicken tikka?"
+      ]
+    },
+    "onboarding": {
+      "description": "Employee onboarding and HR information",
+      "sample_queries": [
+        "What are the employee benefits?",
+        "Where is my team located?"
+      ]
+    }
+  },
+  "chunking": {
+    "strategy": "sentences",
+    "chunk_size": 1000,
+    "chunk_overlap": 100,
+    "min_chunk_length": 50
+  },
+  "embedding": {
+    "provider": "OpenAI",
+    "model": "text-embedding-3-small",
+    "dimension": 1536,
+    "rate_limit": 3500
+  },
+  "api_keys": {
+    "openai": "OPENAI_API_KEY",
+    "pinecone": "PINECONE_API_KEY",
+    "telegram": "TELEGRAM_BOT_TOKEN"
+  },
+  "features": {
+    "multi_namespace_support": true,
+    "per_user_namespace_memory": true,
+    "rag_pipeline": true,
+    "conversation_memory": true,
+    "fallback_responses": true,
+    "zero_hallucination_design": true
+  },
+  "error_handling": {
+    "no_context_found": "Sorry!! I cannot find the relevant information in the knowledge base.",
+    "invalid_namespace": "Please select a valid namespace first using /studenthandbook, /recipes, or /onboarding",
+    "api_error": "I encountered an error while processing your request. Please try again later.",
+    "timeout": "Request timed out. Please try again."
+  },
+  "logging": {
+    "level": "info",
+    "format": "json",
+    "output": "console"
+  },
+  "performance": {
+    "vector_search_top_k": 5,
+    "timeout_seconds": 30,
+    "cache_enabled": false
+  }
+}

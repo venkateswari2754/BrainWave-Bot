@@ -15,6 +15,7 @@ import sys
 from typing import List, Dict
 from pathlib import Path
 import time
+from datetime import datetime
 
 try:
     from pinecone import Pinecone
@@ -40,18 +41,44 @@ openai_client = OpenAI(api_key=OPENAI_API_KEY)
 pc = Pinecone(api_key=PINECONE_API_KEY)
 
 
-def get_embedding(text: str) -> List[float]:
-    """Generate embedding for text using OpenAI API."""
-    try:
-        response = openai_client.embeddings.create(
-            model="text-embedding-3-small",
-            input=text,
-            encoding_format="float"
-        )
-        return response.data[0].embedding
-    except Exception as e:
-        print(f"❌ Embedding error: {e}")
-        return None
+def get_embedding(text: str, max_retries: int = 3) -> List[float]:
+    """
+    Generate embedding for text using OpenAI API with retry logic.
+    
+    Args:
+        text: Text to embed
+        max_retries: Maximum number of retries
+        
+    Returns:
+        Embedding vector or None if failed
+    """
+    import time
+    
+    for attempt in range(max_retries):
+        try:
+            response = openai_client.embeddings.create(
+                model="text-embedding-3-small",
+                input=text,
+                encoding_format="float"
+            )
+            return response.data[0].embedding
+        except Exception as e:
+            error_str = str(e).lower()
+            
+            # Check if retryable error
+            if "rate" in error_str or "timeout" in error_str:
+                if attempt < max_retries - 1:
+                    wait_time = 2 ** attempt  # Exponential backoff
+                    print(f"⚠️  Embedding attempt {attempt + 1} failed, retrying in {wait_time}s...")
+                    time.sleep(wait_time)
+                    continue
+            
+            print(f"❌ Embedding error (attempt {attempt + 1}/{max_retries}): {e}")
+            if attempt == max_retries - 1:
+                print("❌ Failed to generate embedding after all retries")
+                return None
+    
+    return None
 
 
 def read_documents(folder: str = "sample-data") -> Dict[str, List[Dict]]:
@@ -141,35 +168,49 @@ def get_sample_documents() -> Dict[str, List[Dict]]:
     }
 
 
-def upload_documents(documents: Dict[str, List[Dict]]) -> bool:
+def upload_documents(documents: Dict[str, List[Dict]], max_retries: int = 3) -> bool:
     """
-    Upload documents to Pinecone with embeddings.
+    Upload documents to Pinecone with embeddings and comprehensive error handling.
     
     Args:
         documents: Dictionary with namespace keys and document lists
+        max_retries: Maximum retry attempts for failed uploads
         
     Returns:
         bool: True if upload successful
     """
+    total_uploaded = 0
+    total_failed = 0
+    
     try:
-        # Get or create index
-        index = pc.Index(PINECONE_INDEX_NAME)
-        
-        total_uploaded = 0
+        # Verify Pinecone connection
+        print("🔗 Verifying Pinecone connection...")
+        try:
+            index = pc.Index(PINECONE_INDEX_NAME)
+            print("✅ Pinecone connection successful")
+        except Exception as e:
+            print(f"❌ Failed to connect to Pinecone: {e}")
+            return False
         
         for namespace, docs in documents.items():
             print(f"\n📤 Uploading to namespace: {namespace}")
             
             vectors_to_upload = []
+            namespace_failed = 0
             
             for i, doc in enumerate(docs):
                 content = doc.get("content", "")
                 if not content:
+                    print(f"⚠️  Skipping document {i}: empty content")
+                    namespace_failed += 1
                     continue
                 
-                # Generate embedding
-                embedding = get_embedding(content)
+                # Generate embedding with retry
+                embedding = get_embedding(content, max_retries=max_retries)
                 if not embedding:
+                    print(f"⚠️  Failed to embed document {i}: {doc.get('source', 'unknown')}")
+                    namespace_failed += 1
+                    total_failed += 1
                     continue
                 
                 # Prepare vector
@@ -178,20 +219,46 @@ def upload_documents(documents: Dict[str, List[Dict]]) -> bool:
                     "namespace": namespace,
                     "source": doc.get("source", "unknown"),
                     "category": doc.get("category", "general"),
-                    "content": content[:500]  # Store first 500 chars for reference
+                    "content": content[:500],  # Store first 500 chars for reference
+                    "uploaded_at": datetime.now().isoformat()
                 }
                 
                 vectors_to_upload.append((vector_id, embedding, metadata))
             
-            # Upload in batches
+            # Upload in batches with error handling
             if vectors_to_upload:
-                index.upsert(vectors=vectors_to_upload, namespace=namespace)
-                total_uploaded += len(vectors_to_upload)
-                print(f"✅ Uploaded {len(vectors_to_upload)} documents to {namespace}")
+                try:
+                    index.upsert(vectors=vectors_to_upload, namespace=namespace)
+                    total_uploaded += len(vectors_to_upload)
+                    print(f"✅ Successfully uploaded {len(vectors_to_upload)} documents to {namespace}")
+                except Exception as e:
+                    print(f"❌ Error uploading to Pinecone: {e}")
+                    namespace_failed += len(vectors_to_upload)
+                    total_failed += len(vectors_to_upload)
+            
+            if namespace_failed > 0:
+                print(f"⚠️  {namespace_failed} documents failed to upload for {namespace}")
         
-        print(f"\n🎉 Total documents uploaded: {total_uploaded}")
-        return True
+        # Summary
+        print(f"\n{'='*50}")
+        print(f"📊 UPLOAD SUMMARY")
+        print(f"{'='*50}")
+        print(f"✅ Successfully uploaded: {total_uploaded}")
+        print(f"❌ Failed uploads:        {total_failed}")
+        print(f"📈 Total processed:       {total_uploaded + total_failed}")
         
+        if total_uploaded > 0:
+            print(f"\n🎉 Upload completed successfully!")
+            return True
+        else:
+            print(f"\n❌ No documents were uploaded. Check errors above.")
+            return False
+        
+    except Exception as e:
+        print(f"\n❌ Critical error during upload: {e}")
+        import traceback
+        traceback.print_exc()
+        return False
     except Exception as e:
         print(f"❌ Upload error: {e}")
         return False

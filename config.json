@@ -2,7 +2,7 @@
   "project": {
     "name": "BrainWave Bot",
     "description": "AI-powered Telegram Knowledge Assistant with RAG",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "author": "Your Name",
     "license": "MIT"
   },
@@ -100,22 +100,108 @@
     "rag_pipeline": true,
     "conversation_memory": true,
     "fallback_responses": true,
-    "zero_hallucination_design": true
-  },
-  "error_handling": {
-    "no_context_found": "Sorry!! I cannot find the relevant information in the knowledge base.",
-    "invalid_namespace": "Please select a valid namespace first using /studenthandbook, /recipes, or /onboarding",
-    "api_error": "I encountered an error while processing your request. Please try again later.",
-    "timeout": "Request timed out. Please try again."
-  },
-  "logging": {
-    "level": "info",
-    "format": "json",
-    "output": "console"
+    "zero_hallucination_design": true,
+    "error_handling": true,
+    "logging": true,
+    "analytics": true
   },
   "performance": {
     "vector_search_top_k": 5,
     "timeout_seconds": 30,
     "cache_enabled": false
+  },
+  "error_handling": {
+    "enabled": true,
+    "max_retries": 3,
+    "backoff_strategy": "exponential",
+    "backoff_base": 1.5,
+    "log_errors": true,
+    "fallback_enabled": true,
+    "retry_strategies": {
+      "pinecone_timeout": {
+        "max_retries": 3,
+        "backoff": 1.5
+      },
+      "openai_timeout": {
+        "max_retries": 2,
+        "backoff": 2.0
+      },
+      "openai_rate_limit": {
+        "max_retries": 3,
+        "backoff": 5.0
+      },
+      "embedding_timeout": {
+        "max_retries": 2,
+        "backoff": 1.5
+      },
+      "service_unavailable": {
+        "max_retries": 3,
+        "backoff": 2.0
+      },
+      "pinecone_connection": {
+        "max_retries": 2,
+        "backoff": 2.0
+      }
+    },
+    "fallback_responses": {
+      "no_context_found": "Sorry!! I cannot find the relevant information in the knowledge base.",
+      "invalid_input": "I didn't understand that. Please send a clear question.",
+      "empty_input": "Please send a message or question. Use /help for commands.",
+      "pinecone_connection": "I'm having trouble connecting to the knowledge base. Please try again.",
+      "pinecone_timeout": "The search is taking longer than expected. Please try again.",
+      "openai_timeout": "My response is taking longer than usual. Please try again.",
+      "openai_rate_limit": "I'm currently busy. Please wait a moment before asking again.",
+      "openai_invalid_key": "Configuration error. Please contact the administrator.",
+      "embedding_timeout": "Embedding service is slow. Please try again.",
+      "invalid_namespace": "Please select a valid namespace first using /studenthandbook, /recipes, or /onboarding",
+      "service_unavailable": "The service is temporarily unavailable. Please try later.",
+      "default": "I encountered an error. Please try again or contact support."
+    }
+  },
+  "logging": {
+    "enabled": true,
+    "level": "INFO",
+    "format": "json",
+    "log_file": "logs/queries.jsonl",
+    "error_log_file": "logs/errors.log",
+    "track_performance": true,
+    "track_queries": true,
+    "track_errors": true,
+    "log_rotation": {
+      "enabled": true,
+      "max_bytes": 10485760,
+      "backup_count": 5
+    }
+  },
+  "analytics": {
+    "enabled": true,
+    "track_metrics": true,
+    "track_unanswered": true,
+    "track_performance": true,
+    "generate_daily_reports": true,
+    "daily_report_time": "00:00",
+    "metrics_tracked": [
+      "query_count",
+      "success_rate",
+      "processing_time",
+      "token_usage",
+      "error_rate",
+      "namespace_usage",
+      "user_behavior"
+    ],
+    "report_location": "logs/daily_reports/",
+    "retention_days": 30,
+    "export_formats": ["json", "csv"]
+  },
+  "monitoring": {
+    "enabled": true,
+    "health_check_interval_seconds": 300,
+    "alert_threshold": {
+      "error_rate_percent": 15,
+      "avg_response_time_ms": 5000,
+      "failed_uploads": 5
+    },
+    "metrics_endpoint": "http://localhost:3000/metrics",
+    "health_check_endpoint": "http://localhost:3000/health"
   }
 }
